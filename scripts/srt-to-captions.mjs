@@ -1,13 +1,28 @@
 #!/usr/bin/env node
 /**
  * Parse edge-tts SRT → caption-overlay.html (1:1 SRT entries).
- * Usage: node srt-to-captions.mjs assets/narration.srt compositions/caption-overlay.html
+ * Usage: node srt-to-captions.mjs [--offset SECONDS] assets/narration.srt compositions/caption-overlay.html
+ *
+ * The --offset flag shifts all caption timestamps forward by SECONDS.
+ * Use this when an intro/cover audio is prepended to the narration MP3,
+ * e.g. --offset 2.0 shifts captions by +2s to match the combined audio.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const srtPath = resolve(process.argv[2] || "assets/narration.srt");
-const outPath = resolve(process.argv[3] || "compositions/caption-overlay.html");
+// Parse optional --offset flag
+let OFFSET = 0;
+const args = process.argv.slice(2);
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === "--offset" && args[i + 1]) {
+    OFFSET = parseFloat(args[i + 1]);
+    args.splice(i, 2);
+    break;
+  }
+}
+
+const srtPath = resolve(args[0] || "assets/narration.srt");
+const outPath = resolve(args[1] || "compositions/caption-overlay.html");
 
 function toSec(t) {
   const [h, m, rest] = t.trim().split(":");
@@ -29,7 +44,7 @@ function parseSrt(content) {
       if (lines.length < 3) return null;
       const [start, end] = lines[1].split(" --> ").map(toSec);
       const text = lines.slice(2).join(" ").trim();
-      return { start, end, text };
+      return { start: start + OFFSET, end: end + OFFSET, text };
     })
     .filter(Boolean);
 }

@@ -187,6 +187,13 @@ Group SRT entries by script paragraphs for scene timing. With 3 key points per n
 node scripts/srt-to-captions.mjs assets/narration.srt compositions/caption-overlay.html
 
 ```
+
+**Offset flag:** When an intro audio (e.g. cover scene sound) is prepended to the narration, use `--offset SECONDS` to shift all caption timestamps forward so they sync with the combined audio:
+```bash
+node scripts/srt-to-captions.mjs assets/narration.srt compositions/caption-overlay.html --offset 2.0
+```
+The offset value must match the intro audio duration (e.g. `2.0` for a 2-second start.wav).
+
 Scene `start`/`end` in GSAP must use the same SRT boundaries (see section 7).
 
 ### 6. Structure the Video
@@ -308,7 +315,11 @@ ffmpeg -i assets/start.wav -i assets/narration.mp3 \
 INTRO_SECS=$(printf "%.0f" "$INTRO_DUR")
 ```
 
-Replace the narration source in `index.html` to use the combined file (`src="assets/narration-combined.mp3"`), set cover scene `data-duration` to match `INTRO_SECS`, and shift captions `data-start` by the same duration so narration syncs correctly.
+Replace the narration source in `index.html` to use the combined file (`src="assets/narration-combined.mp3"`), and set cover scene `data-duration` to match `INTRO_SECS`. Then regenerate the caption overlay with the same offset so narration and captions sync correctly:
+```bash
+node scripts/srt-to-captions.mjs assets/narration.srt compositions/caption-overlay.html --offset ${INTRO_SECS}
+```
+(The cover scene still needs to be scene 0 with `data-start="0"`, and all other scenes/audio tracks start at `data-start="${INTRO_SECS}"`.)
 
 
 ### 7. Build Composition
@@ -620,7 +631,7 @@ ls -la /tmp/frame.jpg  # should be > 30KB
 | `[id^='s']` gsap.set | White/blank video, captions only | Use `gsap.set(".scene", {opacity:0})` only |
 | All scenes in one container | Scenes never render | Each `.scene` is its own `clip` with timing attrs |
 | White text on white bg | Headlines invisible | `background:#0a0a1a` on every `.scene` + `text-shadow` on headlines |
-| Subtitles out of sync | Captions don't match audio | Run `srt-to-captions.mjs` — 1:1 with SRT, never manual splits |
+| Subtitles out of sync | Captions don't match audio | Run `srt-to-captions.mjs` with `--offset` to match combined audio start — 1:1 with SRT, never manual splits |
 
 | White flash on cut | Blank frame between scenes | `#bg-plate` + overlapping crossfade, no slide-left |
 | Kokoro TTS garbled | Broken Chinese | Use edge-tts instead |
