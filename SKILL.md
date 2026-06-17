@@ -653,6 +653,8 @@ const transitionFrames = timing.getDurationInFrames({ fps: 30 }); // 10
 
 Use `createTikTokStyleCaptions()` from `@remotion/captions` to group captions into pages, then render word highlighting with `<Sequence>`:
 
+**Visual rule:** captions must blend into the scene. Do **not** render a bottom box/bar behind subtitles — no `background`, `border`, `borderRadius`, `backdropFilter`, or panel-like `boxShadow` on the caption container. Preserve readability with text color, multi-layer `textShadow`, and active-word glow only.
+
 **CaptionOverlay.tsx:**
 ```tsx
 import { useMemo, useState, useEffect, useCallback } from "react";
@@ -692,11 +694,9 @@ const CaptionPage: React.FC<{ page: TikTokPage }> = ({ page }) => {
           lineHeight: 1.5,
           maxWidth: 1600,
           width: "90%",
-          padding: "12px 28px",
-          background: "rgba(0,0,0,0.72)",
-          borderRadius: 8,
-          border: "1px solid rgba(255,255,255,0.1)",
-          textShadow: "0 1px 4px rgba(0,0,0,0.9)",
+          padding: "0 28px",
+          textShadow:
+            "0 2px 10px rgba(0,0,0,0.95), 0 0 24px rgba(0,212,255,0.16)",
           whiteSpace: "pre",
           color: "#8899aa",
         }}
@@ -711,6 +711,9 @@ const CaptionPage: React.FC<{ page: TikTokPage }> = ({ page }) => {
                 color: isActive ? HIGHLIGHT_COLOR : "#e8e8f0",
                 fontWeight: isActive ? 700 : 400,
                 transform: isActive ? "scale(1.08)" : "scale(1)",
+                textShadow: isActive
+                  ? "0 0 14px rgba(0,212,255,0.55), 0 2px 10px rgba(0,0,0,0.95)"
+                  : undefined,
                 display: "inline-block",
               }}
             >
@@ -788,6 +791,7 @@ export const CaptionOverlay: React.FC = () => {
 - Use `createTikTokStyleCaptions()` for word-level highlighting
 - Captions are whitespace-sensitive — use `whiteSpace: "pre"`
 - Put caption logic in a separate component file
+- Caption containers must stay transparent and borderless; never add a dark bottom box/bar. Use text shadow and active-word glow so subtitles feel integrated with the background.
 
 #### 7.9 Fonts
 
@@ -854,6 +858,7 @@ ls -la /tmp/frame.jpg  # should be > 30KB
 - [ ] Transitions between every scene using `<TransitionSeries>` — no jump cuts
 - [ ] Karaoke captions via `createTikTokStyleCaptions()`, synced to SRT
 - [ ] Captions use `Caption` type from `@remotion/captions`
+- [ ] Captions have no bottom box/bar; transparent container blends into scene with text shadow/glow only
 - [ ] All animations use `interpolate()` and `useCurrentFrame()` — no CSS transitions/animations
 - [ ] Assets in `public/` folder, loaded with `staticFile()`
 - [ ] Google Fonts via `@remotion/google-fonts` (not CDN)

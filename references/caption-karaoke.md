@@ -10,7 +10,7 @@ Read HyperFrames `references/captions.md` and `references/dynamic-techniques.md`
 |------------------|----------------------------|
 | Whole paragraph appears at once | Words highlight in sync with narration |
 | Tied to scene div | Independent track — survives scene transitions |
-| White text on white canvas | Unreadable captions | Dark bar `rgba(0,0,0,0.72)` + opacity `1` when visible |
+| White text on white canvas | Unreadable captions | Transparent, borderless captions with layered text shadow + active-word glow |
 | No emphasis on brands/numbers | Per-word accent color + scale pop |
 
 ## Pipeline
@@ -131,6 +131,10 @@ In `index.html`, add a composition clip on **track 2** (separate from scenes on 
   font-weight: 600;
   font-family: sans-serif;
   overflow: visible; /* do NOT use hidden — clips scale pop */
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 24px rgba(0, 212, 255, 0.16);
 }
 .caption-word {
   display: inline;
@@ -151,6 +155,8 @@ In `index.html`, add a composition clip on **track 2** (separate from scenes on 
 ```
 
 Do **not** use `left: 50%; transform: translateX(-50%)` on the group — causes edge clipping. Use full-width + `text-align: center`.
+
+Do **not** add a dark subtitle bar or card behind captions. The overlay should feel embedded in the image: transparent container, no border/radius/backdrop, and readability handled by text shadow plus active-word glow.
 
 ### 7. GSAP timeline (natural pacing)
 
@@ -244,7 +250,7 @@ groupEl.style.fontSize = result.fontSize + "px";
 - [ ] Caption overlay on track 2, scenes on track 1, audio on track 3
 - [ ] One group visible at a time
 - [ ] Hard kill after every group exit
-- [ ] Caption bar uses `rgba(0,0,0,0.72)` for contrast
+- [ ] Caption container has no bottom box/bar; contrast comes from text shadow and active-word glow
 - [ ] Emphasis words get accent + larger scale pop
 - [ ] Self-lint passes (no ghost captions after group.end)
 - [ ] `npx hyperframes inspect --samples 10` — captions don't cover headline

@@ -317,7 +317,8 @@ For data-rich articles, combine multiple visual elements:
 - Active word: `#00d4ff`, scale 1.08
 - Read words: opacity 0.5
 - Unread words: opacity 0.3
-- Semi-transparent dark bar: `background: rgba(0,0,0,0.72)` + `text-shadow`
+- No bottom box/bar: caption container is transparent and borderless; do not use `background`, `border`, `borderRadius`, `backdropFilter`, or panel-like `box-shadow`
+- Readability: use layered `text-shadow` (`rgba(0,0,0,0.8)` plus subtle accent glow on active words) so captions blend with the scene instead of sitting on a separate block
 - Caption opacity: `1` when visible (not `0.5` — washes out on any light bleed)
 - Full spec: [caption-karaoke.md](caption-karaoke.md)
 

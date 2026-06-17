@@ -84,6 +84,8 @@ Read:
 
 ## Caption Plan
 - Overlay: karaoke (natural pacing) on track 2
+- Style: no bottom box/bar; transparent, borderless container that blends into the scene
+- Readability: layered text shadow + active-word cyan glow, not a dark subtitle block
 - Group size: 3–5 words / ~4–6 Chinese chars
 - Emphasis: [list brand names and stats from key points]
 
