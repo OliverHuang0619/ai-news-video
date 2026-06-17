@@ -643,7 +643,7 @@ import { fade } from "@remotion/transitions/fade";
 | Flip | `flip()` | Bold transition |
 | Clock wipe | `clockWipe()` | Dramatic effect |
 
-**Duration calculation:** Transitions overlap adjacent sequences, so total duration = sum of all sequence durations - sum of all transition durations. Use `getDurationInFrames()` on the timing object:
+**Duration calculation:** TransitionSeries overlaps sequences by transition_frames at each junction. Total render = sum(seq durations) - sum(trans durations). To exactly match audio length: sum(seq) = audio_frames + (num_seq - 1) × trans_frames. Distribute proportionally from SRT paragraph end timestamps. See the TransitionSeries entry in Known Issues for a worked example.
 ```typescript
 const timing = linearTiming({ durationInFrames: 10 });
 const transitionFrames = timing.getDurationInFrames({ fps: 30 }); // 10
@@ -670,7 +670,10 @@ const CaptionPage: React.FC<{ page: TikTokPage }> = ({ page }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentTimeMs = (frame / fps) * 1000;
-  const absoluteTimeMs = page.startMs + currentTimeMs;
+  const absoluteTimeMs = currentTimeMs;
+  // useCurrentFrame() inside <Sequence> returns the local frame (0,1,2...).
+  // Do NOT add page.startMs — the Sequence already starts at the correct offset.
+  // Adding page.startMs double-adds the offset, breaking caption sync.
 
   return (
     <AbsoluteFill
@@ -700,7 +703,7 @@ const CaptionPage: React.FC<{ page: TikTokPage }> = ({ page }) => {
       >
         {page.tokens.map((token) => {
           const isActive =
-            token.fromMs <= absoluteTimeMs && token.toMs > absoluteTimeMs;
+            token.fromMs <= absoluteTimeMs && token.toMs >= absoluteTimeMs;
           return (
             <span
               key={token.fromMs}
@@ -883,8 +886,79 @@ ls -la /tmp/frame.jpg  # should be > 30KB
 | Cover HTML text overflow | Long titles clipped | Use `text-overflow: ellipsis`; reduce base font |
 | playwright-cli not found | Screenshot fails | `npm install -g @playwright/cli@latest` or open HTML in 1920×1080 browser |
 | `npx remotion add` fails | Package add command error | Run in project root with existing Remotion project |
-| `<TransitionSeries>` duration | Video length miscalculated | Total = sum of sequences - sum of transitions. Use `getDurationInFrames()` |
+| `<TransitionSeries>` duration | Video shorter than audio, last ~6s plays on black | Total render = sum(seq) - sum(trans). Set sum(seq) = audio_frames + (num_seq - 1) × trans_frames, distribute proportionally from SRT |
 | `getAudioDuration()` not found | Mediabunny import error | `npm install mediabunny` or use helper from remotion-best-practices |
+| Caption word highlight desync | Karaoke highlight lags or jumps ahead of audio | `useCurrentFrame()` inside `<Sequence>` is local (0,1,2...). Use `currentTimeMs` only, NOT `page.startMs + currentTimeMs` — the Sequence already starts at the correct offset |
+
+
+### Critical Bug: CaptionOverlay Time Double-Offset
+
+> **Root cause:** Inside `CaptionPage`, `useCurrentFrame()` inside a `<Sequence from={startFrame}>` returns the **local** frame count (0, 1, 2…), not the global frame. The original code computed `absoluteTimeMs = page.startMs + (frame / fps) * 1000`, which double-adds `page.startMs`, making token highlighting incorrect and desynchronized from audio.
+
+**Before (broken):**
+```tsx
+// ❌ useCurrentFrame() inside <Sequence from={startFrame}> returns local frame (0, 1, 2...)
+// page.startMs is already accounted for by the Sequence offset
+const absoluteTimeMs = page.startMs + currentTimeMs;
+```
+
+**After (fixed):**
+```tsx
+// ✅ Local frame directly converts to the correct absolute audio time
+const absoluteTimeMs = currentTimeMs;
+```
+
+Additionally, `createTikTokStyleCaptions()` returns pages where `endMs` is `undefined`. The overlay relies on `nextPage.startMs` — always guard the last page:
+```tsx
+const endFrame = nextPage && nextPage.startMs != null
+  ? (nextPage.startMs / 1000) * fps
+  : (page.endMs / 1000) * fps;
+```
+
+Also use `>=` instead of `>` for the token active range to avoid missing the exact boundary:
+```tsx
+token.fromMs <= absoluteTimeMs && token.toMs >= absoluteTimeMs;
+```
+
+### Critical Bug: TransitionSeries Scene Total Shorter Than Audio
+
+> **Root cause:** `TransitionSeries` overlaps sequences by `transitionDuration` frames at each junction. If you naively set scene durations equal to SRT paragraph frame lengths, the total video comes out **shorter** than the audio, causing the last ~6s of audio to play over a blank frame.
+
+**Correct formula:**
+
+```
+totalFrames    = audioDurationMs / 1000 × fps           // e.g. 191.3s × 30 = 5739
+transOverhead  = (num_sequences - 1) × trans_frames     // e.g. 11 × 10 = 110
+sumSeqDurations = totalFrames + transOverhead            // e.g. 5849
+```
+
+Then distribute proportionally: each scene gets `SRT_paragraph_duration / total_audio_duration × sumSeqDurations`. The last scene takes the remainder for exact alignment.
+
+**Example (12 scenes, 10f transition, 191.3s audio @ 30fps):**
+```
+// Scene durations computed from SRT paragraph end timestamps
+const scenes = [
+  { name: "Title",  srtEndMs: 5928,   duration: 178 },
+  { name: "S1",     srtEndMs: 27416,  duration: 658 },
+  { name: "S2",     srtEndMs: 49523,  duration: 676 },
+  { name: "S3",     srtEndMs: 67440,  duration: 549 },
+  { name: "S4",     srtEndMs: 85773,  duration: 561 },
+  { name: "S5",     srtEndMs: 101416, duration: 478 },
+  { name: "S6",     srtEndMs: 116178, duration: 452 },
+  { name: "S7",     srtEndMs: 132654, duration: 504 },
+  { name: "S8",     srtEndMs: 150500, duration: 545 },
+  { name: "S9",     srtEndMs: 167428, duration: 518 },
+  { name: "S10",    srtEndMs: 183178, duration: 482 },
+  { name: "Closing", srtEndMs: 191297, duration: 248 },
+];
+// sum = 5849, effective = 5849 - 110 = 5739 ✅ matches 191.3s audio
+```
+
+Set the composition's `durationInFrames` to the sum of all sequence durations (NOT the effective total):
+```tsx
+// Root.tsx — must equal sum of all <TransitionSeries.Sequence durationInFrames={...}>
+const totalDurationInFrames = 5849; // not 5739
+```
 
 ### Content Refresh
 
